@@ -1,0 +1,174 @@
+// Esquema único de datos. Para escalar a producción:
+//  1. cambiar provider a "postgresql"
+//  2. regenerar migraciones (npm run db:migrate -w @fundacion/api)
+// Los enums se guardan como String y se validan con los catálogos de @fundacion/shared
+// (así el mismo esquema funciona en SQLite y Postgres).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Datos personales. Una persona puede tener usuario y uno o varios roles.
+model Person {
+  id         String    @id @default(cuid())
+  version    Int       @default(1)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  firstName  String
+  lastName   String
+  documentId String?   @unique
+  email      String?
+  phone      String?
+  birthDate  DateTime?
+  address    String?
+
+  user         User?
+  boardMember  BoardMember?
+  professional Professional?
+  client       Client?
+
+  @@index([lastName, firstName])
+}
+
+/// Credenciales y rol de acceso. Separado de Person para poder tener
+/// personas (pacientes) sin acceso a la plataforma.
+model User {
+  id           String   @id @default(cuid())
+  version      Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  email        String   @unique
+  passwordHash String
+  role         String // BOARD | PROFESSIONAL | CLIENT
+  active       Boolean  @default(true)
+  personId     String   @unique
+  person       Person   @relation(fields: [personId], references: [id])
+}
+
+model BoardMember {
+  id        String    @id @default(cuid())
+  version   Int       @default(1)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  position  String // PRESIDENT | SECRETARY | TREASURER | MEMBER
+  termStart DateTime
+  termEnd   DateTime?
+  personId  String    @unique
+  person    Person    @relation(fields: [personId], references: [id])
+}
+
+/// Tipo de terapia (Psicología, Kinesiología…). `color` es el tono pastel con
+/// el que se dibuja en todos los calendarios y etiquetas.
+model Therapy {
+  id          String   @id @default(cuid())
+  version     Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  name        String   @unique
+  slug        String   @unique
+  color       String // #RRGGBB
+  description String?
+  position    Int      @default(0)
+  active      Boolean  @default(true)
+
+  professionals ProfessionalTherapy[]
+  sessions      TherapySession[]
+}
+
+model Professional {
+  id            String   @id @default(cuid())
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  kind          String // EMPLOYEE | VOLUNTEER
+  licenseNumber String?
+  active        Boolean  @default(true)
+  personId      String   @unique
+  person        Person   @relation(fields: [personId], references: [id])
+
+  /// Muchos-a-muchos preparado a futuro. Hoy la regla de negocio es UNA terapia
+  /// por profesional (MAX_THERAPIES_PER_PROFESSIONAL en @fundacion/shared).
+  therapies ProfessionalTherapy[]
+  sessions  TherapySession[]
+}
+
+model ProfessionalTherapy {
+  professionalId String
+  therapyId      String
+  createdAt      DateTime     @default(now())
+  professional   Professional @relation(fields: [professionalId], references: [id], onDelete: Cascade)
+  therapy        Therapy      @relation(fields: [therapyId], references: [id])
+
+  @@id([professionalId, therapyId])
+  @@index([therapyId])
+}
+
+/// Paciente. (En el código se llama Client; la interfaz lo muestra como "Paciente".)
+model Client {
+  id                    String           @id @default(cuid())
+  version               Int              @default(1)
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  intakeDate            DateTime         @default(now())
+  emergencyContactName  String?
+  emergencyContactPhone String?
+  notes                 String?
+  active                Boolean          @default(true)
+  personId              String           @unique
+  person                Person           @relation(fields: [personId], references: [id])
+  participations        SessionParticipant[]
+}
+
+/// Una terapia de un profesional con uno o más pacientes (hasta
+/// MAX_CLIENTS_PER_SESSION). Se repite todas las semanas en los mismos días y
+/// a la misma hora (ver `Schedule`). Los participantes forman parte de la
+/// definición de la sesión: no hay inscripción ni estados.
+model TherapySession {
+  id             String       @id @default(cuid())
+  version        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  active         Boolean      @default(true)
+  /// Máximo de participantes (1 = individual). Tope global en @fundacion/shared.
+  capacity       Int          @default(1)
+  therapyId      String
+  professionalId String
+  therapy        Therapy      @relation(fields: [therapyId], references: [id])
+  professional   Professional @relation(fields: [professionalId], references: [id])
+  schedules      Schedule[]
+  participants   SessionParticipant[]
+
+  @@index([therapyId])
+  @@index([professionalId])
+}
+
+/// Pertenencia de un paciente a una sesión. Un paciente puede estar en varias
+/// sesiones (p. ej. una 1 a 1 y otra grupal).
+model SessionParticipant {
+  sessionId String
+  clientId  String
+  createdAt DateTime       @default(now())
+  session   TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  client    Client         @relation(fields: [clientId], references: [id])
+
+  @@id([sessionId, clientId])
+  @@index([clientId])
+}
+
+/// Franja semanal recurrente (se repite todas las semanas, todos los meses).
+model Schedule {
+  id        String         @id @default(cuid())
+  weekday   Int // 1 = lunes … 7 = domingo
+  startTime String // HH:mm
+  endTime   String // HH:mm
+  sessionId String
+  session   TherapySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([weekday, startTime])
+}

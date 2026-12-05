@@ -1,0 +1,25 @@
+{
+  "name": "fundacion",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sistema de supervisión para fundaciones: directivo, profesionales y clientes.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "setup": "npm install && npm run db:setup",
+    "db:setup": "npm run db:setup -w @fundacion/api",
+    "db:reset": "npm run db:reset -w @fundacion/api",
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm run dev -w @fundacion/api\" \"npm run dev -w @fundacion/web\"",
+    "build": "npm run build -w @fundacion/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "verify": "npm run db:verify -w @fundacion/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.7"
+  }
+}
