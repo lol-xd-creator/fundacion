@@ -20,6 +20,12 @@
   "devDependencies": {
     "concurrently": "^9.1.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6",
+      "deepmerge-ts": "8.0.3"
+    }
   }
 }
